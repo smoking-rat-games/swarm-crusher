@@ -128,6 +128,11 @@ const PAS=[
   {id:'shatter',n:'Cryo-shatter',g:'#',a:'#00c8ff',d:'[FROZEN] bugs take another +60% damage.',max:2,f:()=>S.shatter+=.6},
   {id:'accel',n:'Accelerant',g:'*',a:'#ff5a00',d:'[BURN] lasts longer and spreads 2× faster.',max:2,f:()=>S.accel+=1},
   {id:'stun',n:'Concussive rounds',g:'z',a:'#fff000',d:'[STUN]. 8% chance on any hit.',max:3,f:()=>S.stunCh+=.08},
+  // ---- ENDLESS: always available late, so level-ups never run dry
+  {id:'over',endless:1,n:'Overclock',g:'^',a:'#ff5a00',d:'[+8% DAMAGE] for all rounds. Stacks without limit.',f:()=>S.dmgAdd+=.08},
+  {id:'plate',endless:1,n:'Hull plating',g:'=',a:'#00eaff',d:'[+12 MAX HULL] and [REPAIR] 12. Stacks without limit.',f:()=>{P.max+=12;P.hp=Math.min(P.max,P.hp+12)}},
+  {id:'xcrit',endless:1,n:'Target analysis',g:'?',a:'#ffcc00',d:'[+3% CRIT]. Stacks up to 80% crit.',f:()=>S.crit=Math.min(.8,S.crit+.03)},
+  {id:'weld',endless:1,n:'Field welder',g:'+',a:'#00eaff',d:'[REPAIR] 40 hull right now.',f:()=>{P.hp=Math.min(P.max,P.hp+40)}},
   // ---- MODS: trade-offs that change how every shot behaves. Same ex group = pick only one.
   {id:'needle',mod:1,ex:'cal',n:'Needle feed',g:'|',a:'#00eaff',max:1,d:'[2 ROUNDS PER SHOT] · [+150% FIRE RATE] · [+15% ROUND SPEED] · [-55% DAMAGE] · [-40% SIZE]',
    f:()=>{S.ghost+=1;S.rate*=.4;S.bspd*=1.15;S.dmg*=.45;S.size*=.6}},
@@ -189,8 +194,8 @@ const DIFF=[
   {id:'extinct',n:'LETHAL',d:'You are not meant to survive.',hp:1.8,dmg:1.5,dens:2,elite:2.2,score:2.5}
 ];
 const PACTS=[
-  {n:'Combat stims',d:'[+35% DAMAGE] · [-25 MAX HULL]',f:()=>{S.dmg*=1.35;P.max=Math.max(30,P.max-25);P.hp=Math.min(P.hp,P.max)}},
-  {n:'Overcharged reactor',d:'[+45% DAMAGE] · [-TAKE 25% MORE DAMAGE]',f:()=>{S.dmg*=1.45;S.taken2*=1.25}},
+  {n:'Combat stims',d:'[+35% DAMAGE] · [-25 MAX HULL]',f:()=>{S.dmgAdd+=.35;P.max=Math.max(30,P.max-25);P.hp=Math.min(P.hp,P.max)}},
+  {n:'Overcharged reactor',d:'[+45% DAMAGE] · [-TAKE 25% MORE DAMAGE]',f:()=>{S.dmgAdd+=.45;S.taken2*=1.25}},
   {n:'Bounty deal',d:'[+50% XP] · [-BUGS +20% HEALTH]',f:()=>{S.xpm+=.5;S.ehp*=1.2}},
   {n:'Drone bay',d:'[+5 BASIC ROUNDS] · [-12% DAMAGE]',f:()=>{S.baby+=5;S.dmg*=.88}},
   {n:'Overdrive',d:'[+30% FIRE RATE] · [-ADVANCE 20% FASTER]',f:()=>{S.rate*=.7;S.march*=1.2}},
@@ -209,14 +214,19 @@ try{best=+localStorage.getItem('pitbouncer.best')||0;const dv=localStorage.getIt
 const GORES=['OFF','LOW','FULL'];let gore=2;try{const g=localStorage.getItem('pitbouncer.gore2');if(g!==null&&+g>=0&&+g<3)gore=+g}catch(e){}
 const SPEEDS=[.5,1,1.5,2,3];let spd=1;try{const v=+localStorage.getItem('pitbouncer.speed');if(SPEEDS.includes(v))spd=v}catch(e){}
 const need=l=>Math.round(6+l*4+Math.pow(l,1.6));
-const hpb=w=>7*Math.pow(1.18,w-1)+2*w;
+const hpb=w=>{const w0=Math.min(w,12),e=7*Math.pow(1.18,w0-1)+2*w0;if(w<=12)return e;
+  return e*Math.pow(1.10,Math.min(w,30)-12)*Math.pow(1.055,Math.max(0,w-30))}; // endless: health grows slower than player power late on
+// DEPTH: from wave 20, every 10 waves raises danger (density, elites, pace) instead of only health
+const DM=()=>S.dmg*(1+S.dmgAdd); // multiplicative modules × additive bonus pool (Overclock, damage deals)
+const depth=()=>S.wave<20?0:Math.floor((S.wave-10)/10);
+const ek=(e,k)=>e.elite===k||e.el2===k;
 const pwr=s=>s.fused?2.6:[0,1,1.5,2.2][s.lvl];
 const fmt=v=>v>=1e4?Math.round(v/1e3)+'k':v>=1e3?(v/1e3).toFixed(1)+'k':String(Math.max(1,Math.ceil(v)));
 const bioOf=w=>Math.floor((w-1)/5)%BIO.length;
 
 function reset(){
   S={wave:1,rowsLeft:8,rowAcc:ROWGAP-6,dist:0,scroll:0,boss:null,bossDone:false,bossN:0,bossOrder:shuffle(['titan','queen','worm','artillery']),
-    seen:{},toasts:[],score:0,kills:0,lvl:1,xp:0,need:need(1),dmg:1,bspd:1,rate:1,mag:1,crit:.05,size:1,baby:3,shot:0,ghost:0,spread:0,pel:1,critX:2,ncrit:1,rub:0,kb:0,fireT:0,ri:0,time:0,taken:{},pacts:[],
+    seen:{},toasts:[],score:0,kills:0,lvl:1,xp:0,need:need(1),dmg:1,bspd:1,rate:1,mag:1,crit:.05,dmgAdd:0,size:1,baby:3,shot:0,ghost:0,spread:0,pel:1,critX:2,ncrit:1,rub:0,kb:0,fireT:0,ri:0,time:0,taken:{},pacts:[],
     regen:0,pArm:1,taken2:1,dodge:0,exec:0,xpm:1,cards:3,rerolls:1,retri:0,splinter:0,ehp:1,march:1,basicBleed:0,shatter:0,accel:0,stunCh:0,
     biome:0,pbiome:0,bwr:-1e9,shrineDue:false,acidT:0,D:DIFF[diffIdx],dIdx:diffIdx,stT:0};
   P={x:W/2,y:PYMAX-24,lx:W/2,ly:PYMAX-24,vx:0,vy:0,walk:0,boost:0,bcd:0,gh:[],hp:100,max:100,inv:0,aim:-Math.PI/2,hurt:0,slow:0,bleed:0,poison:0,poisonT:0,burn:0};
@@ -244,11 +254,12 @@ function mk(ty,x,y,hb){
     bu:0,buT:0,buP:0,po:0,poT:0,poP:0,bl:0,blT:0,blP:0,ch:0,chT:0,sn:0,sl:0,fz:0,fl:0,dacc:0,dT:.5,spT:1,drT:0,atk:rr(.3,.8),
     st:rr(1.5,3.5),boss:!!t.boss,prop:!!t.prop,solid:!!t.solid,org:!!t.org,bt:0,sm:5,dead:false,hx:0,arm:0,sh:0,shm:0,elite:null,ph:0,pht:rr(0,2),chg:0,vx:0,vy:0,kids:0,aT:rr(1,3),lostL:false,lostR:false,wind:0,wt:.55,cd:0,lg:0,ld:0,aa:0,js:0,jt:0,jcd:0,lift:0,sx:0,sy:0,jx:0,jy:0};
   if(ty==='artillery')e.arm=2+S.wave*.2;
-  if(!e.prop&&!e.boss&&ty!=='hatch'&&S.wave>=5&&R()<Math.min(.3,(.04+S.wave*.007)*S.D.elite)){
-    const k=pick(Object.keys(ELITE));e.elite=k;e.hp*=2.2;e.xp*=3;e.dmg=Math.round(e.dmg*1.3);
-    if(k==='armored')e.arm=2+S.wave*.25;
-    if(k==='shielded'){e.shm=e.hp*.6;e.sh=e.shm}
-    if(k==='enraged')e.dmg=Math.round(e.dmg*1.3);
+  if(!e.prop&&!e.boss&&ty!=='hatch'&&S.wave>=5&&R()<Math.min(.3+.06*depth(),(.04+S.wave*.007)*S.D.elite)){
+    const ks=Object.keys(ELITE),k=pick(ks);e.elite=k;e.hp*=2.2;e.xp*=3;e.dmg=Math.round(e.dmg*1.3);
+    if(depth()>=3&&R()<.3+.05*(depth()-3)){e.el2=pick(ks.filter(q=>q!==k));e.xp*=1.5;toast('elite2','MUTATION: ','DOUBLE MUTANTS','Deep elites can carry two mutations at once.','#ffcc00')}
+    if(ek(e,'armored'))e.arm=2+S.wave*.25;
+    if(ek(e,'enraged'))e.dmg=Math.round(e.dmg*1.3);
+    if(ek(e,'shielded')){e.shm=e.hp*.6;e.sh=e.shm}
     toast('elite','MUTATION: ','ELITE BUGS','Gold plates. A armoured · R regen · V volatile · C carapace · E enraged. Triple XP.','#ffcc00');
   }
   e.mh=e.hp;
@@ -271,7 +282,7 @@ function pickType(){
 }
 function spawnRow(){
   const w=S.wave,hb=hpb(w),hz=BIO[S.biome].hz,dn=S.D.dens;
-  const lo=cl(4+dn,2,8),hi=cl(4+Math.floor(w/2)+dn,lo,8),n=Math.floor(rr(lo,hi+1));
+  const lo=cl(4+dn+Math.min(3,depth()),2,8),hi=cl(4+Math.floor(w/2)+dn,lo,8),n=Math.floor(rr(lo,hi+1));
   const fr=S.dist%CH,y0=fr+CH*Math.floor((TOP-40-fr)/CH);
   const cols=shuffle([...Array(COLS).keys()]);
   let used=0;
@@ -302,13 +313,15 @@ function spawnStep(){
     const b=mk(key,0,TOP-70,hpb(S.wave)*bm);b.x=W/2-b.w/2;E.push(b);S.boss=b;S.bossDone=true;S.bossN++;banner(ET[key].n);shake=.4;
     return;
   }
-  S.wave++;S.rowsLeft=8;S.bossDone=false;addScore(100*(S.wave-1));
+  const d0=depth();S.wave++;S.rowsLeft=8+Math.min(4,depth());S.bossDone=false;addScore(100*(S.wave-1));
+  if(depth()>d0){const d=depth();setTimeout(()=>banner('DEPTH '+d),1900);
+    toast('depth'+d,'DEPTH '+d+': ','THE SWARM THICKENS','Denser rows, longer waves, more elites'+(d>=3?' (some with two mutations)':'')+', faster advance.','#ff3b2a')}
   const nb=bioOf(S.wave);
   if(nb!==S.biome){S.pbiome=S.biome;S.biome=nb;S.bwr=-1-Math.floor(S.dist/CH)-2;banner('ENTERING '+BIO[nb].n)}else banner('WAVE '+S.wave);
   if(S.wave%5===2)S.shrineDue=true;
 }
 function upWorld(dt){
-  const tgt=S.boss?0:Math.min(32,16+(S.wave-1)*.75)*S.march;
+  const tgt=S.boss?0:Math.min(32,16+(S.wave-1)*.75)*S.march*Math.min(1.35,1+.05*depth());
   S.scroll+=(tgt-S.scroll)*Math.min(1,dt*1.5);
   const ds=S.scroll*dt;S.dist+=ds;
   for(const e of E)if(!e.boss){e.y+=ds;if(e.js){e.sy+=ds;e.jy+=ds}}
@@ -381,7 +394,7 @@ function hitP(d,iframe,eff,src){
     if(eff.poison){P.poison=Math.min(6,P.poison+eff.poison);P.poisonT=2.5;toast('ppois','STATUS: ','YOU ARE POISONED','Acid eats your hull. Stacks wear off when you stay out of acid.','#39ff14')}
     if(eff.burn){P.burn=Math.max(P.burn,eff.burn);toast('pburn','STATUS: ','YOU ARE BURNING','Fire damage over time.','#ff5a00')}
   }
-  if(S.retri&&iframe!==false)boom(P.x,P.y,48+S.retri*12,hpb(S.wave)*(.6+.4*S.retri)*S.dmg,'#00eaff');
+  if(S.retri&&iframe!==false)boom(P.x,P.y,48+S.retri*12,hpb(S.wave)*(.6+.4*S.retri)*DM(),'#00eaff');
 }
 function burst(x,y,c,n){const k=rgb(c);for(let i=0;i<n;i++){const a=R()*6.283,s=rr(40,150);FX.push({k:'p',x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,ch:gi(pick(['*','+','x','.','·',':',"'",'`'])),rgb:k,t:rr(.3,.6)})}if(FX.length>420)FX.splice(0,FX.length-420)}
 function explode(x,y,r,de,dp,acid){
@@ -403,8 +416,8 @@ function kill(e,reward){
       if(charred)burst(x,y,'#ff5a00',6);
     }
   }else burst(x,y,e.t.c,e.boss?30:7);
-  if(e.ty==='bloater'){explode(x,y,54,hpb(S.wave)*1.5*S.dmg,Math.round(8+S.wave*.4),true);Z.push({k:'acid',x:x-32,y:y-16,w:64,h:34,life:9})}
-  if(e.elite==='volatile')explode(x,y,58,hpb(S.wave)*2.5*S.dmg,Math.round(10+S.wave*.5));
+  if(e.ty==='bloater'){explode(x,y,54,hpb(S.wave)*1.5*DM(),Math.round(8+S.wave*.4),true);Z.push({k:'acid',x:x-32,y:y-16,w:64,h:34,life:9})}
+  if(ek(e,'volatile'))explode(x,y,58,hpb(S.wave)*2.5*DM(),Math.round(10+S.wave*.5));
   if(!reward)return;
   if(e.ty==='pod'){const r=R();if(r<.12)PU.push({x,y,k:'cache'});else if(r<.5)PU.push({x,y,k:'heal'});return}
   S.kills++;addScore(e.xp*10*(e.boss?10:1));
@@ -438,7 +451,7 @@ function addBleed(e,n,pw){e.bl=Math.min(10,e.bl+n);e.blT=5;e.blP=Math.max(e.blP,
 function hitE(b,e,blocked){
   if(e.solid){b.bn++;return}
   const cr=R()<S.crit,pierce=b.fx.includes('pierce');
-  let d=b.dm*S.dmg*(cr?S.critX:S.ncrit)*(pierce?.8:1);
+  let d=b.dm*DM()*(cr?S.critX:S.ncrit)*(pierce?.8:1);
   if(S.rub)d*=Math.min(3,.5+.18*b.bn);
   if(b.fx.includes('rebound'))d*=Math.min(4,1+.22*b.pw*b.bn);
   if(blocked){d*=.15;FX.push({k:'p',x:b.x,y:b.y,vx:0,vy:-40,ch:gi('='),rgb:[.8,.9,1.5],t:.3})}
@@ -562,7 +575,7 @@ function upEnemies(dt){
     if(e.dead)continue;
     if(e.prop){if(e.y>H+10)e.dead=true;continue}
     let dot=0,dc=null;
-    const dm=S.dmg*dmgMul(e);
+    const dm=DM()*dmgMul(e);
     if(e.bu>0){dot+=e.bu*1.3*e.buP*dm*dt;dc='#ff5a00';if((e.buT-=dt)<=0)e.bu=0;
       if(e.bu>=3&&(e.spT-=dt)<=0){e.spT=1/(1+S.accel);let nb=null,bd=55*55;for(const o of E){if(o===e||o.dead||o.prop||!o.org)continue;const d=(o.x-e.x)**2+(o.y-e.y)**2;if(d<bd){bd=d;nb=o}}
         if(nb){nb.bu=Math.min(5,nb.bu+1);nb.buT=3*(1+.5*S.accel);nb.buP=Math.max(nb.buP,e.buP);FX.push({k:'p',x:nb.x+nb.w/2,y:nb.y,vx:0,vy:-30,ch:gi('^'),rgb:[1.4,.6,.15],t:.4})}}}
@@ -574,7 +587,7 @@ function upEnemies(dt){
       if(e.hp<=0){kill(e,true);continue}
     }
     if(e.ch>0&&(e.chT-=dt)<=0){e.ch--;e.chT=1.5}
-    if(e.elite==='regen'&&e.hp<e.mh)e.hp=Math.min(e.mh,e.hp+e.mh*.03*dt);
+    if(ek(e,'regen')&&e.hp<e.mh)e.hp=Math.min(e.mh,e.hp+e.mh*.03*dt);
     if(e.lg>0)e.lg-=dt;if(e.fl>0)e.fl-=dt;if(e.sl>0)e.sl-=dt;if(e.fz>0)e.fz-=dt;if(e.sn>0)e.sn-=dt;
     const m=e.fz>0||e.sn>0?0:(e.sl>0?.45:1)*(1-.1*e.ch),onScr=e.y>TOP-10&&e.y+e.h<EDGE;
     if(e.boss)bossAI(e,dt,m);
@@ -607,7 +620,7 @@ function upEnemies(dt){
         if(e.wind<=0){e.wind=0;e.cd=e.t.melee?1:1.4;e.lg=.3;e.ld=Math.min(40,gp+12);
           if(reach){hitP(Math.ceil(e.dmg*(e.t.melee?.65:.4)),false,e.t.melee?{bleed:3}:null,e.t.melee?'CLAW':'BITE');FX.push({k:'slash',x:P.x,y:P.y-4,a:e.aa,hit:1,t:.35,T:.35})}
           else{const ex=e.x+e.w/2+Math.cos(e.aa)*(e.ld+e.h/2),ey=e.y+e.h/2+Math.sin(e.aa)*(e.ld+e.h/2);FX.push({k:'slash',x:ex,y:ey,a:e.aa,hit:0,t:.3,T:.3});num(ex,ey+8,'MISS','#8fa0b0')}}}
-      else if(reach&&m>0&&e.cd<=0&&!e.prop&&!e.js){e.wind=e.wt=e.elite==='enraged'?.32:.55;e.aa=Math.atan2(P.y-(e.y+e.h/2),P.x-(e.x+e.w/2));toast('windup','DANGER: ','BUGS STRIKE UP CLOSE','When a bug flashes red with "!", it strikes in half a second. Back off to make it miss.','#ff3b2a')}
+      else if(reach&&m>0&&e.cd<=0&&!e.prop&&!e.js){e.wind=e.wt=ek(e,'enraged')?.32:.55;e.aa=Math.atan2(P.y-(e.y+e.h/2),P.x-(e.x+e.w/2));toast('windup','DANGER: ','BUGS STRIKE UP CLOSE','When a bug flashes red with "!", it strikes in half a second. Back off to make it miss.','#ff3b2a')}
     }
     if(!e.dead&&e.y+e.h>=EDGE&&e.js!==2){
       hitP(e.dmg*1.2,false,null,'BREACH');
@@ -631,7 +644,7 @@ function upBullets(dt){
 function upHazards(dt){
   let inAcid=false;
   for(let i=Z.length-1;i>=0;i--){
-    const z=Z[i];
+    const z=Z[i];if(!z)continue; // a boss killed by a hazard clears lasers mid-loop
     if(z.k==='acid'){if((z.life-=dt)<=0){Z.splice(i,1);continue}if(P.x>z.x&&P.x<z.x+z.w&&P.y>z.y&&P.y<z.y+z.h)inAcid=true}
     else if(z.k==='vent'){
       z.t+=dt;const cyc=4.4;if(z.t>cyc)z.t-=cyc;
@@ -1147,7 +1160,7 @@ function drawUI(){
     ux.fillStyle='rgba(4,4,6,.9)';ux.fillRect(bx,by,bw,bh);
     ux.fillStyle=col;ux.globalAlpha=.4;ux.fillRect(bx,by,bw*f,bh);ux.globalAlpha=1;ux.fillRect(bx,by+bh-1.6,bw*f,1.6);
     if(e.shm){ux.fillStyle='#7fb0ff';ux.fillRect(bx,by,bw*Math.max(0,e.sh/e.shm),2)}
-    if(e.elite){const el=ELITE[e.elite];ux.strokeStyle='#ffcc00';ux.lineWidth=1;ux.strokeRect(bx-.5,by-.5,bw+1,bh+1);ux.fillStyle=el.c;ux.fillRect(bx-1,by-.5,8,bh+1);txt(el.t,bx+3,by+bh/2+.4,7,'#000','center',false)}
+    if(e.elite){const el=ELITE[e.elite];ux.strokeStyle='#ffcc00';ux.lineWidth=1;ux.strokeRect(bx-.5,by-.5,bw+1,bh+1);ux.fillStyle=el.c;ux.fillRect(bx-1,by-.5,8,bh+1);txt(el.t,bx+3,by+bh/2+.4,7,'#000','center',false);if(e.el2){const e2=ELITE[e.el2];ux.fillStyle=e2.c;ux.fillRect(bx+bw-7,by-.5,8,bh+1);txt(e2.t,bx+bw-3,by+bh/2+.4,7,'#000','center',false)}}
     {let sx=bx;const tags=[];if(e.fz>0)tags.push(['FROZEN','#7ff4ff']);else if(e.ch)tags.push(['#'+e.ch,'#00c8ff']);if(e.bu)tags.push(['*'+e.bu,'#ff5a00']);if(e.bl)tags.push(['/'+e.bl,'#ff2a55']);if(e.po)tags.push(['~'+e.po,'#39ff14']);if(e.sn>0)tags.push(['STUN','#fff000']);if(e.hx)tags.push(['x'+e.hx,'#ff4dff']);
      if(tags.length){ux.font=`800 6px ${F}`;ux.textAlign='left';for(const [s,c] of tags){const w=ux.measureText(s).width+2;ux.fillStyle='rgba(0,0,0,.85)';ux.fillRect(sx,by-7.5,w,6.5);ux.fillStyle=c;ux.fillText(s,sx+1,by-4);sx+=w+1}}}
     txt(e.boss?e.t.n+'  '+fmt(e.hp):fmt(e.hp),e.x+e.w/2+(e.elite?3:0),by+bh/2+.4,e.boss?8.5:7.5,'#fff','center',false);
@@ -1350,7 +1363,7 @@ function start(){
 }
 let pactNow=null;
 function openPact(){
-  st='lvl';const opts=shuffle(PACTS.filter(p=>!p.ok||p.ok())).slice(0,2);
+  st='lvl';const opts=shuffle(PACTS.filter(p=>(!p.ok||p.ok())&&S.pacts.filter(n=>n===p.n).length<2)).slice(0,2); // each deal at most twice per run
   show(`<h2 style="color:#ffcc00">SALVAGE TERMINAL</h2><p>Take a deal, or move on.</p>${opts.map((p,i)=>`<button class="card" data-i="${i}" style="--a:#ffcc00"><span class="gl">$</span><span class="cb"><span class="ct"><b>${p.n}</b><em>DEAL</em></span><small>${kw(p.d)}</small></span></button>`).join('')}<button class="btn alt" id="walk">MOVE ON</button>`);
   const done=()=>{if(pend>0)openLevel(false);else{st='play';hide();last=performance.now()}};
   const take=i=>{pactNow=null;if(i>=0){const p=opts[i];p.f();S.pacts.push(p.n);rebuild()}done()};pactNow=take;
@@ -1367,7 +1380,8 @@ function offers(first){
     for(let i=0;i<mx.length;i++)for(let j=i+1;j<mx.length;j++)pool.push({t:'fuse',a:mx[i],b:mx[j],w:7});
     const modsTaken=PAS.filter(p=>p.mod&&S.taken[p.id]).length;
     PAS.forEach(p=>{if(p.max&&(S.taken[p.id]||0)>=p.max)return;if(p.ex&&PAS.some(q=>q!==p&&q.ex===p.ex&&S.taken[q.id]))return;
-      if(p.mod&&(S.lvl<5||(modsTaken>=MODMAX&&!S.taken[p.id])))return;pool.push({t:'pas',p,w:p.mod?.45:2.5})});
+      if(p.mod&&(S.lvl<5||(modsTaken>=MODMAX&&!S.taken[p.id])))return;if(p.endless&&S.lvl<14)return;pool.push({t:'pas',p,w:p.mod?.45:p.endless?1.2:2.5})});
+    if(pool.length<S.cards+3)for(const o of pool)if(o.p&&o.p.endless)o.w=5; // pool running dry: lean on endless cards
   }
   const out=[];
   const n=first?3:S.cards;
@@ -1390,7 +1404,7 @@ function card(o,i){
   if(o.t==='new'){const b=BT[o.k];ac=b.c;g=b.g;title=b.n;tag='NEW ROUND';desc=b.d}
   else if(o.t==='up'){const b=BT[o.s.fx[0]];ac=b.c;g=b.g;title=`${b.n} Lv ${o.s.lvl+1}`;tag=o.s.lvl===2?'UPGRADE · MAX':'UPGRADE';desc=o.s.lvl===2?`[+1 ROUND], stronger [${b.k}], can [FUSE].`:`[+50% DAMAGE], stronger [${b.k}].`}
   else if(o.t==='fuse'){const a=BT[o.a.fx[0]],b=BT[o.b.fx[0]];ac=a.c;g=`<i style="color:${a.c}">${a.g}</i><i style="color:${b.c}">${b.g}</i>`;title=fname(o.a.fx[0],o.b.fx[0]);tag='FUSION';desc=`[${a.k}] + [${b.k}] in one round. [+DAMAGE], frees a slot.`}
-  else{ac=o.p.a||'#e8e2d4';g=o.p.g;title=o.p.n;tag=o.p.mod?'MOD · TRADE-OFF':'MODULE';desc=pDesc(o.p)}
+  else{ac=o.p.a||'#e8e2d4';g=o.p.g;title=o.p.n+(o.p.endless&&S.taken[o.p.id]?' ×'+(S.taken[o.p.id]+1):'');tag=o.p.mod?'MOD · TRADE-OFF':o.p.endless?'ENDLESS':'MODULE';desc=pDesc(o.p)}
   return `<button class="card" data-i="${i}" style="--a:${ac}"><span class="gl">${g}</span><span class="cb"><span class="ct"><b>${title}</b><em>${tag}</em></span><small>${kw(desc)}</small></span></button>`;
 }
 function openLevel(first){
