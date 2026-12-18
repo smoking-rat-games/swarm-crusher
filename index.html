@@ -81,7 +81,7 @@ button{-webkit-appearance:none;appearance:none}
 {
 const $=id=>document.getElementById(id);
 const cv=$('c'),ui=$('u'),ux=ui.getContext('2d'),stage=$('stage'),ov=$('ov'),pb=$('pause'),safe=$('safe');
-const W=360,COLS=8,CELL=W/COLS,TOP=42,CW=2,CH=3,GC=180,LGC=90,WALLC=6,ROWGAP=48,TILE=440;
+const W=300,COLS=7,CELL=W/COLS,TOP=42,CW=2,CH=3,GC=W/CW,LGC=GC/2,PACE=.84,WALLC=6,ROWGAP=48,TILE=440;
 const F='"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace';
 const R=Math.random,rr=(a,b)=>a+R()*(b-a),cl=(v,a,b)=>v<a?a:v>b?b:v,pick=a=>a[(R()*a.length)|0];
 const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=(R()*(i+1))|0;[a[i],a[j]]=[a[j],a[i]]}return a};
@@ -150,6 +150,7 @@ const PAS=[
   {id:'belt',mod:1,n:'Belt feed',g:'.',a:'#e8e2d4',max:1,d:'[+3 BASIC ROUNDS] · [-10% DAMAGE] for all rounds',
    f:()=>{S.baby+=3;S.dmg*=.9}}
 ];
+const TW=W-14; // toast width
 const RCAP=40; // max player projectiles on screen before extra pellets/copies stop spawning
 const MODMAX=2; // trade-off mods per run
 const pDesc=p=>typeof p.d==='function'?p.d():p.d;
@@ -211,11 +212,11 @@ const CLS=[{id:'strider',n:'MECH',c:'#00eaff',d:'',f:()=>{}}];
 
 let S=null,P=null,E=[],B=[],G=[],BU=[],FX=[],TX=[],Z=[],PU=[],inv=[],toks=null,st='menu',pend=0,best=0,aimPt=null,shake=0,last=0,cls=CLS[0],diffIdx=1;
 try{best=+localStorage.getItem('pitbouncer.best')||0;const dv=localStorage.getItem('pitbouncer.diff');if(dv!==null&&+dv>=0&&+dv<DIFF.length)diffIdx=+dv}catch(e){}
-const GORES=['OFF','LOW','FULL'];let gore=2;try{const g=localStorage.getItem('pitbouncer.gore2');if(g!==null&&+g>=0&&+g<3)gore=+g}catch(e){}
+const gore=2; // full gore, always
 const SPEEDS=[.5,1,1.5,2,3];let spd=1;try{const v=+localStorage.getItem('pitbouncer.speed');if(SPEEDS.includes(v))spd=v}catch(e){}
 const need=l=>Math.round(6+l*4+Math.pow(l,1.6));
-const hpb=w=>{const w0=Math.min(w,12),e=7*Math.pow(1.18,w0-1)+2*w0;if(w<=12)return e;
-  return e*Math.pow(1.10,Math.min(w,30)-12)*Math.pow(1.055,Math.max(0,w-30))}; // endless: health grows slower than player power late on
+const hpb=w=>{const w0=Math.min(w,12),e=7*Math.pow(1.18,w0-1)+2*w0,z=1+.7*cl((w-8)/17,0,1); // z: the closer 300-wide view lets rounds hit more often
+  if(w<=12)return e*z;return e*z*Math.pow(1.10,Math.min(w,30)-12)*Math.pow(1.055,Math.max(0,w-30))}; // endless: health grows slower than player power late on
 // DEPTH: from wave 20, every 10 waves raises danger (density, elites, pace) instead of only health
 const DM=()=>S.dmg*(1+S.dmgAdd); // multiplicative modules × additive bonus pool (Overclock, damage deals)
 const depth=()=>S.wave<20?0:Math.floor((S.wave-10)/10);
@@ -321,7 +322,7 @@ function spawnStep(){
   if(S.wave%5===2)S.shrineDue=true;
 }
 function upWorld(dt){
-  const tgt=S.boss?0:Math.min(32,16+(S.wave-1)*.75)*S.march*Math.min(1.35,1+.05*depth());
+  const tgt=S.boss?0:Math.min(32,16+(S.wave-1)*.75)*PACE*S.march*Math.min(1.35,1+.05*depth());
   S.scroll+=(tgt-S.scroll)*Math.min(1,dt*1.5);
   const ds=S.scroll*dt;S.dist+=ds;
   for(const e of E)if(!e.boss){e.y+=ds;if(e.js){e.sy+=ds;e.jy+=ds}}
@@ -1116,7 +1117,7 @@ function roundImg(str,col,col2,px){
   o={cv,w:cv.width/sc,h:cv.height/sc};if(RCACHE.size>400)RCACHE.clear();RCACHE.set(k,o);return o;
 }
 function drawRound(b,css){
-  const K=b.egg?'egg':(b.fx[0]||'basic'),str=RTXT[K]||'>',px=Math.round(cl(b.r*2.2,8,18));
+  const K=b.egg?'egg':(b.fx[0]||'basic'),str=RTXT[K]||'>',px=Math.round(cl(b.r*2.5,9,20));
   const im=roundImg(str,css(b.rgb),b.rgb2?css(b.rgb2):null,px);
   ux.save();ux.translate(b.x,b.y);
   if(RUP[K]){if(K==='fire'||K==='bomb')ux.rotate(clock*6)}else ux.rotate(Math.atan2(b.vy,b.vx));
@@ -1219,7 +1220,7 @@ function drawUI(){
   for(const u of BU){ux.moveTo(u.x+8*pul,u.y);ux.arc(u.x,u.y,8*pul,0,6.283)}
   ux.fill();
   ux.beginPath();
-  for(const u of BU){const s=(u.big?8:5)*pul;ux.moveTo(u.x,u.y-s);ux.lineTo(u.x+s*.75,u.y);ux.lineTo(u.x,u.y+s);ux.lineTo(u.x-s*.75,u.y);ux.closePath()}
+  for(const u of BU){const s=(u.big?9:6)*pul;ux.moveTo(u.x,u.y-s);ux.lineTo(u.x+s*.75,u.y);ux.lineTo(u.x,u.y+s);ux.lineTo(u.x-s*.75,u.y);ux.closePath()}
   ux.fillStyle='#ff2a1e';ux.fill();ux.lineWidth=1.2;ux.strokeStyle='#000';ux.stroke();
   for(const u of BU){ux.fillStyle=u.pois?'#39ff14':'#fff';const q=u.pois?1.6:1;ux.fillRect(u.x-q,u.y-q,q*2,q*2)}
   if(st==='play'||st==='pause'||st==='lvl')drawReticle();
@@ -1237,10 +1238,10 @@ function drawUI(){
   }
   const q=S.toasts[0];
   if(q){const a=Math.min(1,q.t*1.5,(3.4-q.t)*5),y=S.boss?Math.min(H*.5,Math.max(TOP+20,S.boss.y+S.boss.h+26)):TOP+20;ux.globalAlpha=a;
-    if(!q.lines){ux.font=`800 7px ${F}`;const ws=q.sub.split(' ');q.lines=[''];for(const w of ws){const t=(q.lines[q.lines.length-1]+' '+w).trim();if(ux.measureText(t).width>292&&q.lines[q.lines.length-1])q.lines.push(w);else q.lines[q.lines.length-1]=t}}
+    if(!q.lines){ux.font=`800 7px ${F}`;const ws=q.sub.split(' ');q.lines=[''];for(const w of ws){const t=(q.lines[q.lines.length-1]+' '+w).trim();if(ux.measureText(t).width>TW-20&&q.lines[q.lines.length-1])q.lines.push(w);else q.lines[q.lines.length-1]=t}}
     const bh=20+q.lines.length*9;
-    ux.fillStyle='rgba(3,4,5,.92)';ux.fillRect(W/2-156,y-13,312,bh);
-    ux.fillStyle=q.c;ux.fillRect(W/2-156,y-13,3,bh);
+    ux.fillStyle='rgba(3,4,5,.92)';ux.fillRect(W/2-TW/2,y-13,TW,bh);
+    ux.fillStyle=q.c;ux.fillRect(W/2-TW/2,y-13,3,bh);
     txt(q.pre+q.s,W/2,y-4,9,q.c);q.lines.forEach((l,i)=>txt(l,W/2,y+7+i*9,7,'#d8d2c4'));ux.globalAlpha=1;
   }
   const ready=toks?toks.reduce((a,t)=>a+(t.out?0:1),0):0;
@@ -1282,12 +1283,12 @@ function saveRun(){
   if(!S||!P||(st!=='play'&&st!=='pause'&&st!=='lvl'))return;
   try{
     const bi=S.boss?E.indexOf(S.boss):-1,s2=Object.assign({},S,{boss:null,D:null});
-    const data={v:2,at:Date.now(),S:s2,bi,P,E,G,Z,PU,BU,inv,cls:cls.id,pend,
+    const data={v:3,at:Date.now(),S:s2,bi,P,E,G,Z,PU,BU,inv,cls:cls.id,pend,
       sum:{wave:S.wave,lvl:S.lvl,zone:BIO[S.biome].n,diff:S.D.n,score:S.score}};
     localStorage.setItem(RUNKEY,JSON.stringify(data,(k,v)=>k==='t'||k==='spr'||k==='lines'||k==='tgt'?undefined:v));
   }catch(e){}
 }
-function savedRun(){try{const d=JSON.parse(localStorage.getItem(RUNKEY)||'null');return d&&(d.v===1||d.v===2)?d:null}catch(e){return null}}
+function savedRun(){try{const d=JSON.parse(localStorage.getItem(RUNKEY)||'null');return d&&d.v>=1&&d.v<=3?d:null}catch(e){return null}}
 function clearRun(){try{localStorage.removeItem(RUNKEY)}catch(e){}}
 function loadRun(){
   const d=savedRun();if(!d)return false;
@@ -1298,6 +1299,8 @@ function loadRun(){
     E=d.E.filter(e=>ET[e.ty]).map(e=>Object.assign(e,{t:ET[e.ty],spr:SPR[e.ty]}));
     S.boss=d.bi>=0&&E[d.bi]&&E[d.bi].boss?E[d.bi]:null;
     G=d.G||[];Z=d.Z||[];PU=d.PU||[];BU=d.BU||[];inv=d.inv||[];
+    if((d.v|0)<3){const k=W/360; // v1/v2 saves were made on the 360-wide field
+      for(const e of E)e.x=cl(e.x*k,4,W-e.w-4);for(const a of [G,PU,BU])for(const q of a)q.x*=k;for(const z of Z)z.x=z.k==='laser'?z.x*k:cl(z.x*k,4,W-(z.w||0)-4);P.x=cl(P.x*k,10,W-10);P.lx=P.x}
     cls=CLS.find(c=>c.id===d.cls)||CLS[0];pend=d.pend|0;
     rebuild();clearDecals();return true;
   }catch(e){clearRun();return false}
@@ -1308,11 +1311,9 @@ function resumeLoaded(){
 }
 
 /* ---------- screens ---------- */
-function goreRow(){return `<div class="seg" id="gor"><span>BLOOD &amp; GORE</span>${GORES.map((v,i)=>`<button data-v="${i}" class="${i===gore?'on':''}" aria-pressed="${i===gore}">${v}</button>`).join('')}</div>`}
-function bindGore(){const r=$('gor');if(!r)return;r.querySelectorAll('button').forEach(b=>b.onclick=()=>{gore=+b.dataset.v;try{localStorage.setItem('pitbouncer.gore2',String(gore))}catch(e){}if(!gore&&typeof clearDecals==='function')clearDecals();r.querySelectorAll('button').forEach(x=>{const on=+x.dataset.v===gore;x.classList.toggle('on',on);x.setAttribute('aria-pressed',on)})})}
 function speedRow(){return `<div class="seg" id="spd"><span>GAME SPEED</span>${SPEEDS.map(v=>`<button data-v="${v}" class="${v===spd?'on':''}" aria-pressed="${v===spd}">${v}×</button>`).join('')}</div>`}
 function bindSpeed(){const r=$('spd');if(!r)return;r.querySelectorAll('button').forEach(b=>b.onclick=()=>{spd=+b.dataset.v;try{localStorage.setItem('pitbouncer.speed',String(spd))}catch(e){}r.querySelectorAll('button').forEach(x=>{const on=+x.dataset.v===spd;x.classList.toggle('on',on);x.setAttribute('aria-pressed',on)})})}
-function show(html){ov.innerHTML=html;ov.classList.add('on');ov.scrollTop=0;pb.classList.remove('on');bindSpeed();bindGore()}
+function show(html){ov.innerHTML=html;ov.classList.add('on');ov.scrollTop=0;pb.classList.remove('on');bindSpeed()}
 function hide(){ov.classList.remove('on');ov.innerHTML='';pb.classList.add('on')}
 // main-menu art: real game sprites, drawn with the in-game palette
 function drawMenuArt(){
@@ -1341,7 +1342,7 @@ function menu(){
     <li>Stack status effects: <b style="color:#ff5a00">burn</b>, <b style="color:#ff2a55">bleed</b>, <b style="color:#00c8ff">chill → freeze</b>, <b style="color:#39ff14">poison</b>, <b style="color:#fff000">shock</b>.</li>
   </ul>
   ${(()=>{const d=savedRun();return d?`<button class="btn wide" id="cont">CONTINUE</button><p class="save">Wave ${d.sum.wave} · Level ${d.sum.lvl} · ${d.sum.zone} · ${d.sum.diff}</p><button class="btn alt" id="go">NEW RUN</button>`:'<button class="btn" id="go">DEPLOY</button>'})()}
-  ${speedRow()}${goreRow()}
+  ${speedRow()}
   <p>Best score: ${best.toLocaleString('en-US')}</p>`);
   $('go').onclick=()=>{if(savedRun())confirmNew();else start()};
   const c=$('cont');if(c)c.onclick=()=>{if(loadRun())resumeLoaded();else menu()};
@@ -1433,7 +1434,7 @@ function pause(){
   if(st!=='play')return;st='pause';saveRun();showPause();
 }
 function showPause(){
-  show(`<h2>PAUSED</h2><p>Wave ${S.wave} · Level ${S.lvl} · ${BIO[S.biome].n}</p><p class="save">Progress is saved automatically.</p>${speedRow()}${goreRow()}${buildList()}<div class="row"><button class="btn" id="res">RESUME</button><button class="btn danger" id="quit">QUIT</button></div>`);
+  show(`<h2>PAUSED</h2><p>Wave ${S.wave} · Level ${S.lvl} · ${BIO[S.biome].n}</p><p class="save">Progress is saved automatically.</p>${speedRow()}${buildList()}<div class="row"><button class="btn" id="res">RESUME</button><button class="btn danger" id="quit">QUIT</button></div>`);
   $('res').onclick=()=>{st='play';hide();last=performance.now()};
   $('quit').onclick=confirmQuit;
 }
