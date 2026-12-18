@@ -430,7 +430,7 @@ function boom(x,y,r,d,c){
   for(const e of E){if(e.dead||e.solid)continue;const nx=cl(x,e.x,e.x+e.w),ny=cl(y,e.y,e.y+e.h);if((x-nx)**2+(y-ny)**2<r*r)hurt(e,d)}
 }
 function mini(b,dm){
-  let m=0;for(const q of B)if(q.mini)m++;if(m>=16||B.length>=RCAP+10)return;
+  let m=0;for(const q of B)if(q.mini)m++;if(m>=16||B.length>=RCAP+10){b.dm+=dm*.5;b.oc=(b.oc||0)+.5;return}
   const a=rr(-2.6,-.55),sp=b.sp;
   B.push({x:b.x,y:b.y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,sp,r:3.6*S.size,tok:null,fx:[],pw:0,dm,rgb:BT.egg.rgb,rgb2:null,hits:new Map(),egg:true,bcd:0,mini:true,bn:0});
 }
@@ -478,14 +478,17 @@ function launch(t){
   t.out=true;const s=t.s,pw=s?pwr(s):0,wr=s&&s.fx.includes('wrecker');
   const sp=430*S.bspd*(wr?.72:1),r=(s?6:4.2)*S.size*(wr?1.75:1),dm=(s?5*pw*(wr?3:1):2)*S.pel,fx=s?s.fx:[],
     rgb=s?BT[s.fx[0]].rgb:[.92,.9,.84],rgb2=s&&s.fx[1]?BT[s.fx[1]].rgb:null;
-  const shoot=(a,tok,maxBn)=>B.push({x:P.x,y:P.y-16,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,sp,r,tok,fx,pw,dm,rgb,rgb2,hits:new Map(),egg:false,bcd:0,mini:false,bn:0,maxBn,ghost:!tok});
+  const shoot=(a,tok,maxBn)=>{const o={x:P.x,y:P.y-16,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,sp,r,tok,fx,pw,dm,rgb,rgb2,hits:new Map(),egg:false,bcd:0,mini:false,bn:0,maxBn,ghost:!tok};B.push(o);return o};
   const bloom=()=>rr(-.03,.03)+(S.spread?rr(-S.spread,S.spread):0);
+  // Over the projectile cap, extras don't spawn: their damage is folded into the main round instead.
+  // A needle copy lives as long as a main round (worth 1); a pellet fades after 3 bounces (worth .4).
+  let main=null,over=0;
   for(let c=0;c<=S.ghost;c++){ // c>0: needle-feed copies, slightly fanned so they separate
     const a=P.aim+bloom()+(c?(c%2?1:-1)*(.05+.03*c):0);
-    if(c&&B.length>=RCAP)break;
-    shoot(a,c?null:t,0);
-    for(let k=1;k<=S.shot;k++){if(B.length>=RCAP)break;const side=k%2?1:-1,step=Math.ceil(k/2),off=side*(.11+.05*S.shot/2)*step;shoot(a+off+rr(-.04,.04),null,3)}
+    if(c){if(B.length>=RCAP){over+=1+.4*S.shot;continue}shoot(a,null,0)}else main=shoot(a,t,0);
+    for(let k=1;k<=S.shot;k++){if(B.length>=RCAP){over+=.4;continue}const side=k%2?1:-1,step=Math.ceil(k/2),off=side*(.11+.05*S.shot/2)*step;shoot(a+off+rr(-.04,.04),null,3)}
   }
+  if(over&&main){main.dm+=dm*over;main.oc=over;main.r*=1+Math.min(.6,.12*over)}
 }
 function jitter(b){
   const a=Math.atan2(b.vy,b.vx)+rr(-.05,.05);let vx=Math.cos(a),vy=Math.sin(a);
@@ -1104,6 +1107,7 @@ function drawRound(b,css){
   const im=roundImg(str,css(b.rgb),b.rgb2?css(b.rgb2):null,px);
   ux.save();ux.translate(b.x,b.y);
   if(RUP[K]){if(K==='fire'||K==='bomb')ux.rotate(clock*6)}else ux.rotate(Math.atan2(b.vy,b.vx));
+  if(b.oc){ux.globalAlpha=Math.min(.9,.45+.08*b.oc);ux.strokeStyle=css(b.rgb);ux.lineWidth=.8;ux.beginPath();ux.arc(0,0,im.h*.5,0,6.283);ux.stroke();ux.globalAlpha=1}
   ux.drawImage(im.cv,-im.w/2,-im.h/2,im.w,im.h);ux.restore();
 }
 function drawReticle(){
