@@ -1331,7 +1331,7 @@ function hapRow(){return `<div class="seg" id="hap"><span>HAPTICS</span>${['OFF'
 function bindHap(){const r=$('hap');if(!r)return;r.querySelectorAll('button').forEach(b=>b.onclick=()=>{HAP.on=b.dataset.v==='1';try{localStorage.setItem('pitbouncer.haptics',HAP.on?'1':'0')}catch(e){}r.querySelectorAll('button').forEach(x=>{const on=x.dataset.v===b.dataset.v;x.classList.toggle('on',on);x.setAttribute('aria-pressed',on)});if(HAP.on){HAP.last=0;buzz('tap')}})}
 function speedRow(){return `<div class="seg" id="spd"><span>GAME SPEED</span>${SPEEDS.map(v=>`<button data-v="${v}" class="${v===spd?'on':''}" aria-pressed="${v===spd}">${v}×</button>`).join('')}</div>`}
 function bindSpeed(){const r=$('spd');if(!r)return;r.querySelectorAll('button').forEach(b=>b.onclick=()=>{spd=+b.dataset.v;try{localStorage.setItem('pitbouncer.speed',String(spd))}catch(e){}r.querySelectorAll('button').forEach(x=>{const on=+x.dataset.v===spd;x.classList.toggle('on',on);x.setAttribute('aria-pressed',on)})})}
-function show(html){ov.innerHTML=html;ov.classList.add('on');ov.scrollTop=0;pb.classList.remove('on');bindSpeed();bindHap()}
+function show(html){ovAnim=null;ov.innerHTML=html;ov.classList.add('on');ov.scrollTop=0;pb.classList.remove('on');bindSpeed();bindHap()}
 function hide(){ov.classList.remove('on');ov.innerHTML='';pb.classList.add('on')}
 /* ---------- haptics: only for moments that matter, rate-limited ---------- */
 // Android: navigator.vibrate. iPhone Safari has no vibrate(), but toggling a native switch plays a Taptic tick.
@@ -1397,15 +1397,11 @@ function cxEntry(ac,g,title,tag,desc,lead){return `<div class="card entry" style
 const cxH=(t,n)=>`<h3 class="cxh">${t}</h3>${n?`<p class="cxn">${n}</p>`:''}`;
 const cxSpr=(k,cw)=>`<canvas class="cxs" data-spr="${k}" data-cw="${cw||2.6}"></canvas>`;
 function drawCxSprites(){
-  ov.querySelectorAll('canvas[data-spr]').forEach(c=>{
-    const k=c.dataset.spr,s=SPR[k],cw=+c.dataset.cw,ch=cw*1.5,fs=cw/.6,dp=Math.min(3,devicePixelRatio||1);
-    c.width=Math.round(s.w*cw*dp);c.height=Math.round(s.h*ch*dp);c.style.width=s.w*cw+'px';c.style.height=s.h*ch+'px';
-    const g=c.getContext('2d');g.scale(dp,dp);g.font=`700 ${fs}px ${F}`;g.textAlign='center';g.textBaseline='middle';
-    const t=ET[k],b=t?t.c:'#ffcc00',css=v=>`rgb(${v.map(x=>Math.min(255,x*170)|0).join(',')})`,eye=t?css(t.eye):'#ffcc00',acc=t?css(t.acc):'#ffcc00';
-    for(let y=0;y<s.h;y++)for(let x=0;x<s.w;x++){const q=s.k[y][x],ch2=s.c[y][x];if(q===' '||q==='.'||ch2===' ')continue;
-      const col=q==='e'?eye:q==='g'?acc:q==='m'?'#a8b0bc':b;g.globalAlpha=q==='d'?.45:q==='l'?.8:1;
-      if(q==='e'||q==='g'){g.shadowColor=col;g.shadowBlur=5*dp}g.fillStyle=col;g.fillText(ch2,(x+.5)*cw,(y+.5)*ch);g.shadowBlur=0}
-  });
+  const cs=[...ov.querySelectorAll('canvas[data-spr]')],dp=Math.min(3,devicePixelRatio||1);
+  cs.forEach(c=>{const s=SPR[c.dataset.spr],cw=+c.dataset.cw,pad=cw*1.2;c.width=Math.round((s.w*cw+pad*2)*dp);c.height=Math.round((s.h*cw*1.5+pad*2)*dp);c.style.width=(s.w*cw+pad*2)+'px';c.style.height=(s.h*cw*1.5+pad*2)+'px'});
+  const frame=t=>{if(!cs.length||!cs[0].isConnected){ovAnim=null;return}cs.forEach((c,i)=>{const k=c.dataset.spr,cw=+c.dataset.cw,pad=cw*1.2,g=c.getContext('2d'),prop=ET[k]&&ET[k].prop||!ET[k];
+    g.setTransform(dp,0,0,dp,0,0);g.clearRect(0,0,c.width,c.height);drawSprAnim(g,k,cw,pad,pad,t,i*1.3,{legs:!prop&&!(ET[k]&&ET[k].boss),bob:prop?0:ET[k].boss?.18:.3,rate:ET[k]&&ET[k].boss?1.2:2.2})})};
+  ovAnim=frame;frame(performance.now()/1000);
 }
 function codex(back){if(back)cxBack=back;cxRender()}
 function cxRender(){
@@ -1454,19 +1450,64 @@ function cxRender(){
 }
 const css3=v=>`rgb(${v.map(x=>Math.min(255,x*255)|0).join(',')})`;
 
-// main-menu art: real game sprites, drawn with the in-game palette
+/* ---------- animated sprites for the menu and codex: each sprite is rendered once into layers, then moved/faded per frame ---------- */
+let ovAnim=null,ovAnimT=0;
+const RMOTION=(()=>{try{return matchMedia('(prefers-reduced-motion: reduce)').matches}catch(e){return false}})();
+const SLAY=new Map();
+function palOf(k){
+  if(k==='player')return{a:'#e8e2d4',m:'#a8b0bc',e:'#00eaff',g:'#00eaff'};
+  const t=ET[k];if(!t)return{a:'#ffcc00',m:'#a8b0bc',e:'#ffcc00',g:'#ffcc00'};
+  const css=v=>`rgb(${v.map(x=>Math.min(255,x*170)|0).join(',')})`;return{a:t.c,m:'#a8b0bc',e:css(t.eye),g:css(t.acc)};
+}
+function sprLayers(k,cw){ // {w,h,body:[pose0,pose1],glow}
+  const key=k+'|'+cw.toFixed(3);let L=SLAY.get(key);if(L)return L;
+  const s=SPR[k],ch=cw*1.5,fs=cw/.6,dp=Math.min(3,devicePixelRatio||1),P=palOf(k),w=s.w*cw,h=s.h*ch,pad=cw*1.2;
+  const mk=(pose,glow)=>{const c=document.createElement('canvas');c.width=Math.ceil((w+pad*2)*dp);c.height=Math.ceil((h+pad*2)*dp);
+    const g=c.getContext('2d');g.scale(dp,dp);g.translate(pad,pad);g.font=`700 ${fs}px ${F}`;g.textAlign='center';g.textBaseline='middle';
+    for(let y=0;y<s.h;y++)for(let x=0;x<s.w;x++){const q=s.k[y][x],c2=s.c[y][x];if(q===' '||q==='.'||c2===' ')continue;
+      const isG=q==='e'||q==='g';if(isG!==glow)continue;
+      const col=q==='e'?P.e:q==='g'?P.g:q==='m'?P.m:P.a;g.globalAlpha=q==='d'?.45:q==='l'?.8:1;
+      const dx=q==='l'&&pose?(x<s.w/2?-.35:.35)*cw:0; // scuttle: legs spread on the second pose
+      if(isG){g.shadowColor=col;g.shadowBlur=5*dp}g.fillStyle=col;g.fillText(c2,(x+.5)*cw+dx,(y+.5)*ch);g.shadowBlur=0}
+    return c};
+  L={w:w+pad*2,h:h+pad*2,pad,body:[mk(0,false),mk(1,false)],glow:mk(0,true)};SLAY.set(key,L);if(SLAY.size>80)SLAY.delete(SLAY.keys().next().value);return L;
+}
+// t seconds; ph phase; o: {bob,legs,flash}
+function drawSprAnim(g,k,cw,x,y,t,ph,o){
+  const L=sprLayers(k,cw),bob=RMOTION?0:Math.sin(t*(o.rate||2.2)+ph)*cw*(o.bob??.35),pose=!RMOTION&&o.legs&&Math.sin(t*6+ph)>0?1:0;
+  const X=x-L.pad,Y=y-L.pad+bob;
+  g.drawImage(L.body[pose],X,Y,L.w,L.h);
+  g.globalAlpha=RMOTION?1:.6+.4*Math.sin(t*3.1+ph*1.7);g.drawImage(L.glow,X,Y,L.w,L.h);g.globalAlpha=1;
+  if(o.flash>0){g.globalCompositeOperation='lighter';g.globalAlpha=Math.min(1,o.flash*6);g.drawImage(L.body[pose],X,Y,L.w,L.h);g.globalAlpha=1;g.globalCompositeOperation='source-over'}
+}
+// main menu: three bugs, a rippling lava edge and the mech taking potshots
+const MART={shot:null,next:1.2,flash:[0,0,0],last:0};
 function drawMenuArt(){
   const c=$('mart');if(!c)return;
-  const bugs=['warrior','spitter','beetle'],gap=3,cols=20*3+gap*2,nR=12+1+1+2+12;
-  const cw=Math.min(290,innerWidth-48)/cols,ch=cw*1.5,fs=cw/.6,dp=Math.min(3,devicePixelRatio||1);
-  c.width=Math.round(cols*cw*dp);c.height=Math.round(nR*ch*dp);c.style.width=cols*cw+'px';c.style.height=nR*ch+'px';
-  const g=c.getContext('2d');g.scale(dp,dp);g.font=`700 ${fs}px ${F}`;g.textAlign='center';g.textBaseline='middle';
-  const css=v=>`rgb(${v.map(x=>Math.min(255,x*170)|0).join(',')})`;
-  const put=(ch2,x,y,col,glow,al)=>{g.globalAlpha=al||1;if(glow){g.shadowColor=col;g.shadowBlur=6*dp}g.fillStyle=col;g.fillText(ch2,(x+.5)*cw,(y+.5)*ch);if(glow)g.shadowBlur=0;g.globalAlpha=1};
-  const spr=(s,x0,y0,P)=>{for(let y=0;y<s.h;y++)for(let x=0;x<s.w;x++){const k=s.k[y][x],ch2=s.c[y][x];if(k===' '||k==='.'||ch2===' ')continue;const q=P[k]||P.a;put(ch2,x0+x,y0+y,q[0],q[1],q[2])}};
-  bugs.forEach((ty,i)=>{const t=ET[ty],b=t.c;spr(SPR[ty],i*(20+gap),0,{a:[b],l:[b,0,.8],d:[b,0,.45],m:['#a8b0bc'],e:[css(t.eye),1],g:[css(t.acc),1]})});
-  for(let x=0;x<cols;x++){const n=Math.sin(x*1.15)+Math.sin(x*.35+1),ch2=n>.8?'^':n>0?'~':n>-.8?'-':'.';put(ch2,x,13,n>.8?'#ff5a00':'#ff3b2a',n>.8,.55+.25*n)}
-  spr(SPR.player,(cols-SPR.player.w)>>1,16,{a:['#e8e2d4'],l:['#e8e2d4',0,.85],d:['#e8e2d4',0,.5],m:['#a8b0bc'],e:['#00eaff',1],g:['#00eaff',1]});
+  const gap=3,cols=20*3+gap*2,nR=29.6,cw=Math.min(290,innerWidth-48)/cols,ch=cw*1.5,dp=Math.min(3,devicePixelRatio||1);
+  if(c.dataset.cw!==String(cw)){c.dataset.cw=cw;c.width=Math.round(cols*cw*dp);c.height=Math.round(nR*ch*dp);c.style.width=cols*cw+'px';c.style.height=nR*ch+'px'}
+  ovAnim=t=>menuFrame(c,t);menuFrame(c,performance.now()/1000);
+}
+function menuFrame(c,t){
+  if(!c.isConnected){ovAnim=null;return}
+  const gap=3,cols=20*3+gap*2,cw=+c.dataset.cw,ch=cw*1.5,fs=cw/.6,dp=Math.min(3,devicePixelRatio||1),g=c.getContext('2d');
+  const dt=Math.min(.1,Math.max(0,t-(MART.last||t)));MART.last=t;
+  g.setTransform(dp,0,0,dp,0,0);g.clearRect(0,0,c.width,c.height);
+  const bugs=['warrior','spitter','beetle'];
+  bugs.forEach((k,i)=>{MART.flash[i]=Math.max(0,MART.flash[i]-dt);drawSprAnim(g,k,cw,i*(20+gap)*cw,.7*ch,t,i*2.1,{legs:1,flash:MART.flash[i]})});
+  g.font=`700 ${fs}px ${F}`;g.textAlign='center';g.textBaseline='middle';
+  for(let x=0;x<cols;x++){const n=Math.sin(x*1.15+(RMOTION?0:t*4))+Math.sin(x*.35+1-(RMOTION?0:t*2.5)),c2=n>.8?'^':n>0?'~':n>-.8?'-':'.';
+    g.globalAlpha=.55+.25*n;g.fillStyle=n>.8?'#ff5a00':'#ff3b2a';g.fillText(c2,(x+.5)*cw,14.2*ch)}g.globalAlpha=1;
+  const mx=((cols-SPR.player.w)>>1)*cw,my=16.9*ch;
+  drawSprAnim(g,'player',cw,mx,my,t,0,{rate:1.4,bob:.2});
+  if(RMOTION)return;
+  // potshots: a round flies from the mech to a bug, which flashes on impact
+  if(!MART.shot&&(MART.next-=dt)<=0){const i=(Math.random()*3)|0,ks=['fire','bolt','poison','ice','bomb','hex'],k=ks[(Math.random()*ks.length)|0];
+    MART.shot={i,k,t:0,x0:mx+SPR.player.w*cw/2,y0:my+cw,x1:i*(20+gap)*cw+10*cw,y1:7.7*ch};MART.next=1+Math.random()*1.4}
+  const s=MART.shot;
+  if(s){s.t+=dt/.42;if(s.t>=1){MART.flash[s.i]=.16;MART.shot=null}else{
+    const x=s.x0+(s.x1-s.x0)*s.t,y=s.y0+(s.y1-s.y0)*s.t,a=Math.atan2(s.y1-s.y0,s.x1-s.x0);
+    g.save();g.translate(x,y);g.rotate(a);g.font=`400 ${fs*2.2}px ${F}`;g.fillStyle=BT[s.k].c;g.shadowColor=BT[s.k].c;g.shadowBlur=6*dp;g.fillText(RTXT[s.k]||'>',0,0);g.restore()}}
 }
 function menu(){
   st='menu';queueMicrotask(drawMenuArt);
@@ -1645,6 +1686,7 @@ function loop(t){
   const dt=Math.min(.033,Math.max(0,(t-last)/1000));last=t;clock+=dt;
   if(st==='play'){const n=Math.ceil(spd),h=dt*spd/n;for(let i=0;i<n&&st==='play';i++)update(h);if((saveT-=dt)<=0){saveT=3;saveRun()}}
   draw();
+  if(ovAnim&&ov.classList.contains('on')&&t-ovAnimT>32){ovAnimT=t;ovAnim(t/1000)} // menu/codex sprite animation, ~30 fps
   requestAnimationFrame(loop);
 }
 function boot(d){
