@@ -1481,7 +1481,7 @@ function drawSprAnim(g,k,cw,x,y,t,ph,o){
   if(o.flash>0){g.globalCompositeOperation='lighter';g.globalAlpha=Math.min(1,o.flash*6);g.drawImage(L.body[pose],X,Y,L.w,L.h);g.globalAlpha=1;g.globalCompositeOperation='source-over'}
 }
 // main menu: three bugs, a rippling lava edge and the mech taking potshots
-const MART={shots:[],burst:null,next:1.2,flash:[0,0,0],last:0};
+const MART={flash:[0,0,0],last:0};
 function drawMenuArt(){
   const c=$('mart');if(!c)return;
   const gap=3,cols=20*3+gap*2,nR=29.6,cw=Math.min(290,innerWidth-48)/cols,ch=cw*1.5,dp=Math.min(3,devicePixelRatio||1);
@@ -1500,21 +1500,6 @@ function menuFrame(c,t){
     g.globalAlpha=.55+.25*n;g.fillStyle=n>.8?'#ff5a00':'#ff3b2a';g.fillText(c2,(x+.5)*cw,14.2*ch)}g.globalAlpha=1;
   const mx=((cols-SPR.player.w)>>1)*cw,my=16.9*ch;
   drawSprAnim(g,'player',cw,mx,my,t,0,{rate:1.4,bob:.2});
-  if(RMOTION)return;
-  // bursts: 3-5 rounds in quick succession at one bug, then a pause; the bug flashes on every impact
-  const x0=mx+SPR.player.w*cw/2,y0=my+cw;
-  if(!MART.burst&&(MART.next-=dt)<=0){const ks=['fire','bolt','poison','ice','bomb','hex','pierce','bleed'];
-    MART.burst={i:(Math.random()*3)|0,k:ks[(Math.random()*ks.length)|0],left:3+((Math.random()*3)|0),cd:0}}
-  const B2=MART.burst;
-  if(B2&&(B2.cd-=dt)<=0){B2.cd=.09;B2.left--;
-    MART.shots.push({i:B2.i,k:B2.k,t:0,x0:x0+(Math.random()-.5)*cw*3,y0,x1:B2.i*(20+gap)*cw+10*cw+(Math.random()-.5)*cw*6,y1:7.7*ch+(Math.random()-.5)*ch*3});
-    if(B2.left<=0){MART.burst=null;MART.next=1.1+Math.random()*1.2}}
-  g.font=`400 ${fs*2.2}px ${F}`;g.shadowBlur=6*dp;
-  for(let n=MART.shots.length-1;n>=0;n--){const q=MART.shots[n];q.t+=dt/.38;
-    if(q.t>=1){MART.flash[q.i]=.12;MART.shots.splice(n,1);continue}
-    const x=q.x0+(q.x1-q.x0)*q.t,y=q.y0+(q.y1-q.y0)*q.t,c=BT[q.k].c;
-    g.save();g.translate(x,y);g.rotate(Math.atan2(q.y1-q.y0,q.x1-q.x0));g.fillStyle=c;g.shadowColor=c;g.fillText(RTXT[q.k]||'>',0,0);g.restore()}
-  g.shadowBlur=0;
 }
 function menu(){
   st='menu';queueMicrotask(drawMenuArt);
