@@ -107,11 +107,11 @@ const FN={'fire+ice':'Thermal Shock','bolt+fire':'Plasma','fire+poison':'Napalm'
 const ADJ={fire:['Burning','Pyre'],ice:['Frozen','Glacier'],poison:['Toxic','Plague'],bolt:['Storm','Tempest'],bomb:['Volatile','Blast'],pierce:['Piercing','Lance'],vamp:['Siphoning','Fang'],egg:['Swarming','Drones'],rebound:['Bouncing','Ricochet'],seeker:['Hunting','Seeker'],hex:['Painted','Mark'],wrecker:['Heavy','Slug'],bleed:['Serrated','Saw']};
 const fname=(a,b)=>FN[[a,b].sort().join('+')]||(ADJ[a][0]+' '+ADJ[b][1]);
 const PAS=[
-  {id:'baby',n:'Extra magazines',g:'.',a:'#e8e2d4',d:'[+2 BASIC ROUNDS] in every volley.',max:8,f:()=>S.baby+=2},
-  {id:'dmg',n:'High calibre',g:'!',a:'#ffffff',d:'[+15% DAMAGE] for all rounds.',f:()=>S.dmg*=1.15},
+  {id:'baby',n:'Extra magazines',g:'.',a:'#e8e2d4',d:'[+1 BASIC ROUND] in every volley.',max:5,f:()=>S.baby+=1},
+  {id:'dmg',n:'High calibre',g:'!',a:'#ffffff',d:'[+15% DAMAGE] for all rounds.',max:5,f:()=>S.dmg*=1.15},
   {id:'spd',n:'Coilgun barrels',g:'>',a:'#3fa9ff',d:'[+12% ROUND SPEED].',max:5,f:()=>S.bspd*=1.12},
   {id:'rate',n:'Autoloader',g:'=',a:'#3fa9ff',d:'[+20% FIRE RATE].',max:5,f:()=>S.rate*=.83},
-  {id:'hp',n:'Reinforced hull',g:'+',a:'#00eaff',d:'[+25 MAX HULL] and [REPAIR] 25.',f:()=>{P.max+=25;P.hp=Math.min(P.max,P.hp+25)}},
+  {id:'hp',n:'Reinforced hull',g:'+',a:'#00eaff',d:'[+25 MAX HULL] and [REPAIR] 25.',max:6,f:()=>{P.max+=25;P.hp=Math.min(P.max,P.hp+25)}},
   {id:'mag',n:'Sample collector',g:'U',a:'#00ff9d',d:'[+40% PICKUP RANGE] for bio-samples.',max:4,f:()=>S.mag*=1.4},
   {id:'crit',n:'Weak-point targeting',g:'?',a:'#ffcc00',d:'[+8% CRIT] chance. Crits deal double damage.',max:5,f:()=>S.crit+=.08},
   {id:'size',n:'Heavy shells',g:'O',a:'#e8e2d4',d:'[+20% ROUND SIZE].',max:3,f:()=>S.size*=1.2},
@@ -142,9 +142,11 @@ const PAS=[
    f:()=>{S.critX=3;S.crit+=.08;S.ncrit=.85}},
   {id:'rubber',mod:1,n:'Rubber slugs',g:'&',a:'#2a6bff',max:1,d:'Every [BOUNCE] adds [+18% DAMAGE], up to 3× · [-50% DAMAGE] before the first bounce',
    f:()=>{S.rub=1}},
-  {id:'belt',mod:1,n:'Belt feed',g:'.',a:'#e8e2d4',max:2,d:'[+5 BASIC ROUNDS] · [-10% DAMAGE] for all rounds',
-   f:()=>{S.baby+=5;S.dmg*=.9}}
+  {id:'belt',mod:1,n:'Belt feed',g:'.',a:'#e8e2d4',max:1,d:'[+3 BASIC ROUNDS] · [-10% DAMAGE] for all rounds',
+   f:()=>{S.baby+=3;S.dmg*=.9}}
 ];
+const RCAP=40; // max player projectiles on screen before extra pellets/copies stop spawning
+const MODMAX=2; // trade-off mods per run
 const pDesc=p=>typeof p.d==='function'?p.d():p.d;
 const ET={
   scuttler:{hp:.65,dm:6,xp:1,c:'#ffb020',n:'MITE',s:'Small and quick to breed. Comes in swarms.',eye:[1.7,.25,.1],acc:[1.2,.4,.15],org:1},
@@ -206,7 +208,7 @@ let S=null,P=null,E=[],B=[],G=[],BU=[],FX=[],TX=[],Z=[],PU=[],inv=[],toks=null,s
 try{best=+localStorage.getItem('pitbouncer.best')||0;const dv=localStorage.getItem('pitbouncer.diff');if(dv!==null&&+dv>=0&&+dv<DIFF.length)diffIdx=+dv}catch(e){}
 const GORES=['OFF','LOW','FULL'];let gore=2;try{const g=localStorage.getItem('pitbouncer.gore2');if(g!==null&&+g>=0&&+g<3)gore=+g}catch(e){}
 const SPEEDS=[.5,1,1.5,2,3];let spd=1;try{const v=+localStorage.getItem('pitbouncer.speed');if(SPEEDS.includes(v))spd=v}catch(e){}
-const need=l=>Math.round(5+l*3+Math.pow(l,1.45));
+const need=l=>Math.round(6+l*4+Math.pow(l,1.6));
 const hpb=w=>7*Math.pow(1.18,w-1)+2*w;
 const pwr=s=>s.fused?2.6:[0,1,1.5,2.2][s.lvl];
 const fmt=v=>v>=1e4?Math.round(v/1e3)+'k':v>=1e3?(v/1e3).toFixed(1)+'k':String(Math.max(1,Math.ceil(v)));
@@ -428,7 +430,7 @@ function boom(x,y,r,d,c){
   for(const e of E){if(e.dead||e.solid)continue;const nx=cl(x,e.x,e.x+e.w),ny=cl(y,e.y,e.y+e.h);if((x-nx)**2+(y-ny)**2<r*r)hurt(e,d)}
 }
 function mini(b,dm){
-  let m=0;for(const q of B)if(q.mini)m++;if(m>=36)return;
+  let m=0;for(const q of B)if(q.mini)m++;if(m>=16||B.length>=RCAP+10)return;
   const a=rr(-2.6,-.55),sp=b.sp;
   B.push({x:b.x,y:b.y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,sp,r:3.6*S.size,tok:null,fx:[],pw:0,dm,rgb:BT.egg.rgb,rgb2:null,hits:new Map(),egg:true,bcd:0,mini:true,bn:0});
 }
@@ -480,8 +482,9 @@ function launch(t){
   const bloom=()=>rr(-.03,.03)+(S.spread?rr(-S.spread,S.spread):0);
   for(let c=0;c<=S.ghost;c++){ // c>0: needle-feed copies, slightly fanned so they separate
     const a=P.aim+bloom()+(c?(c%2?1:-1)*(.05+.03*c):0);
+    if(c&&B.length>=RCAP)break;
     shoot(a,c?null:t,0);
-    for(let k=1;k<=S.shot;k++){const side=k%2?1:-1,step=Math.ceil(k/2),off=side*(.11+.05*S.shot/2)*step;shoot(a+off+rr(-.04,.04),null,3)}
+    for(let k=1;k<=S.shot;k++){if(B.length>=RCAP)break;const side=k%2?1:-1,step=Math.ceil(k/2),off=side*(.11+.05*S.shot/2)*step;shoot(a+off+rr(-.04,.04),null,3)}
   }
 }
 function jitter(b){
@@ -1358,14 +1361,17 @@ function offers(first){
     inv.forEach(s=>{if(!s.fused&&s.lvl<3)pool.push({t:'up',s,w:4})});
     const mx=inv.filter(s=>!s.fused&&s.lvl===3);
     for(let i=0;i<mx.length;i++)for(let j=i+1;j<mx.length;j++)pool.push({t:'fuse',a:mx[i],b:mx[j],w:7});
-    PAS.forEach(p=>{if(p.max&&(S.taken[p.id]||0)>=p.max)return;if(p.ex&&PAS.some(q=>q!==p&&q.ex===p.ex&&S.taken[q.id]))return;pool.push({t:'pas',p,w:p.mod?(S.lvl>=2?2.2:0):2.5})});
+    const modsTaken=PAS.filter(p=>p.mod&&S.taken[p.id]).length;
+    PAS.forEach(p=>{if(p.max&&(S.taken[p.id]||0)>=p.max)return;if(p.ex&&PAS.some(q=>q!==p&&q.ex===p.ex&&S.taken[q.id]))return;
+      if(p.mod&&(S.lvl<5||(modsTaken>=MODMAX&&!S.taken[p.id])))return;pool.push({t:'pas',p,w:p.mod?.45:2.5})});
   }
   const out=[];
   const n=first?3:S.cards;
   while(out.length<n&&pool.length){
     let r=R()*pool.reduce((a,o)=>a+o.w,0),i=0;
     for(;i<pool.length-1;i++){r-=pool[i].w;if(r<=0)break}
-    out.push(pool.splice(i,1)[0]);
+    const pick=pool.splice(i,1)[0];out.push(pick);
+    if(pick.p&&pick.p.mod)for(let j=pool.length-1;j>=0;j--)if(pool[j].p&&pool[j].p.mod)pool.splice(j,1); // one mod per screen
   }
   return out;
 }
