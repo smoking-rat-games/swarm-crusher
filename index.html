@@ -60,6 +60,21 @@ button{-webkit-appearance:none;appearance:none}
 .t-new{color:var(--teal)}.t-up{color:#fff000}.t-fuse{color:#d000ff}.t-pas{color:#c9b8a0}
 .stats{display:grid;grid-template-columns:auto auto;gap:4px 18px;font-size:14px;text-align:left}
 .stats span:nth-child(odd){opacity:.65}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;max-width:340px}
+.tabs button{font:800 12px var(--f);min-height:40px;padding:0 10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.tabs button.on{background:var(--teal);color:#04050a;border-color:var(--teal)}
+.cx{display:flex;flex-direction:column;gap:8px;align-items:center;width:100%;max-width:340px}
+.entry{cursor:default}.entry:active{transform:none;border-color:#222a2e}
+.cxh{margin:12px 0 0;font:800 14px var(--f);letter-spacing:.06em;color:#e8e2d4;align-self:flex-start}
+.cxn{font-size:13px;text-align:left;opacity:.8;margin:0;align-self:stretch}
+.cxd{color:#8a949c}
+.cxl{flex:none;width:56px;display:flex;justify-content:center}
+.cxs{display:block;position:static;inset:auto}
+.entry.boss{flex-direction:column;align-items:stretch}.entry.boss .cxs{margin:0 auto 6px}
+.badge{display:inline-block;width:22px;line-height:22px;color:#000;font:800 14px var(--f)}
+.chips{display:flex;flex-wrap:wrap;gap:5px;justify-content:center;max-width:340px}
+.chips button{font:700 11px var(--f);min-height:32px;padding:0 7px;border:1px solid var(--line);border-left:3px solid var(--a);background:var(--card);color:var(--ink);cursor:pointer}
+.chips button b{color:var(--a)}.chips button.on{background:#1a2024;border-color:var(--a)}
 .build{font-size:13px;text-align:left;display:grid;gap:4px;max-width:320px}
 .row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
 .seg{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:center}
@@ -1315,6 +1330,114 @@ function speedRow(){return `<div class="seg" id="spd"><span>GAME SPEED</span>${S
 function bindSpeed(){const r=$('spd');if(!r)return;r.querySelectorAll('button').forEach(b=>b.onclick=()=>{spd=+b.dataset.v;try{localStorage.setItem('pitbouncer.speed',String(spd))}catch(e){}r.querySelectorAll('button').forEach(x=>{const on=+x.dataset.v===spd;x.classList.toggle('on',on);x.setAttribute('aria-pressed',on)})})}
 function show(html){ov.innerHTML=html;ov.classList.add('on');ov.scrollTop=0;pb.classList.remove('on');bindSpeed()}
 function hide(){ov.classList.remove('on');ov.innerHTML='';pb.classList.add('on')}
+/* ---------- CODEX: every round, fusion, upgrade, bug and hazard ---------- */
+const RX={
+  fire:'Each hit adds 1 burn stack (max 5): damage over time. At 3+ stacks the fire jumps to bugs nearby. Burns hotter at higher levels.',
+  ice:'Each hit adds chill (2 per hit at Lv 3). Chilled bugs slow down; at 5 stacks they freeze solid and take +50% damage. Bosses are slowed instead.',
+  poison:'Each hit adds a poison stack (max 8): damage over time, and every stack makes the bug take +3% damage from everything.',
+  bolt:'Every hit arcs to nearby bugs for half damage. More jumps and a stun chance at higher levels.',
+  bomb:'Bursts on hit for 70% damage to every bug in a radius that grows with level. Short cooldown between blasts.',
+  pierce:'Passes through bugs instead of bouncing, at 80% damage per hit. Shreds packed rows.',
+  vamp:'Hits have a chance to repair 2 hull. The chance grows with level.',
+  egg:'The first hit of every throw launches a small drone round that keeps bouncing on its own.',
+  rebound:'Gains damage with every bounce off walls or bugs, up to 4×. Rewards bank shots.',
+  seeker:'Curves toward the nearest bug in range. Turns harder at higher levels.',
+  hex:'Each hit adds a mark (2 at Lv 3, max 10). Marked bugs take +8% damage per stack from every source.',
+  wrecker:'Huge and slow, 3× damage. Every hit shoves the bug back and briefly stuns it. Bosses ignore the shove.',
+  bleed:'Each hit adds bleed (2 at Lv 3, max 10): damage over time, and bleeding bugs lose limbs faster.'
+};
+const CX_FIELD={
+  hazards:[
+    ['~','#39ff14','Acid pool','Poisons you while you stand in it. Bugs never spawn inside. Poppers leave fresh pools when they burst.'],
+    ['^','#ff5a00','Magma vent','Glows, flashes a warning, then erupts in a ring of fire: burns you and roasts any bug inside.'],
+    ['*','#00c8ff','Cryo vent','Same cycle as a magma vent: freezes bugs solid, chills and damages you.'],
+    ['|','#ff3b2a','Beam','Boss attack. A red column flashes first, then fires straight down the screen. Step aside.'],
+    ['#','#ff7a3a','Quake','The Undermaw erupts along a column. Flashes first; makes you bleed.']],
+  terrain:[
+    ['spire','#e4e8f0','Rock spire','Solid. Rounds bounce off it; you, bugs and shots cannot pass.'],
+    ['pod','#ffc400','Supply pod','Breakable. May hold a repair kit or a supply drop.'],
+    ['uplink','#ffcc00','Salvage terminal','Shows up on waves 2, 7, 12 and so on. Walk into it to take one of two deals, or walk away.']],
+  pickups:[
+    ['<>','#00ff9d','Bio-sample','XP. Fly to you once you are close; Sample collector widens the range.'],
+    ['+','#00eaff','Repair kit','Restores 15 hull plus 8% of your max hull, and stops bleeding and burning.'],
+    ['$','#ffcc00','Supply drop','A free level-up. Dropped by pods, elites and bosses.']],
+  onbugs:[
+    ['*','#ff5a00','Burn','Damage over time, up to 5 stacks. Spreads to nearby bugs at 3+ stacks.'],
+    ['#','#00c8ff','Chill → Freeze','Slows. 5 stacks freeze the bug: frozen bugs take +50% damage (more with Cryo-shatter).'],
+    ['~','#39ff14','Poison','Damage over time, up to 8 stacks. Each stack: +3% damage taken.'],
+    ['/','#ff2a55','Bleed','Damage over time, up to 10 stacks. Bleeding bugs lose limbs faster.'],
+    ['z','#fff000','Shock & stun','Shock chains between bugs. Stunned bugs stop moving and attacking for a moment.'],
+    ['x','#ff4dff','Mark','+8% damage taken per stack, up to 10.'],
+    ['W','#e8e8e8','Knockback','Shoves bugs back up the screen and cancels their wind-up.']],
+  onyou:[
+    ['/','#ff2a55','Bleeding','From claws and quakes. Damage over time; a repair kit stops it.'],
+    ['~','#39ff14','Poisoned','From acid shots and pools. Stacks up to 6 and wears off once you stay clear.'],
+    ['*','#ff5a00','Burning','From fire vents and beams. Damage over time; a repair kit stops it.'],
+    ['#','#00c8ff','Chilled','From cryo vents. You move slower for a moment.']]
+};
+let cxTab='rounds',cxPick='fire',cxBack=null;
+const esc=t=>String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+function cxEntry(ac,g,title,tag,desc,lead){return `<div class="card entry" style="--a:${ac}">${lead||`<span class="gl">${g}</span>`}<span class="cb"><span class="ct"><b>${title}</b><em>${tag}</em></span><small>${desc}</small></span></div>`}
+const cxH=(t,n)=>`<h3 class="cxh">${t}</h3>${n?`<p class="cxn">${n}</p>`:''}`;
+const cxSpr=(k,cw)=>`<canvas class="cxs" data-spr="${k}" data-cw="${cw||2.6}"></canvas>`;
+function drawCxSprites(){
+  ov.querySelectorAll('canvas[data-spr]').forEach(c=>{
+    const k=c.dataset.spr,s=SPR[k],cw=+c.dataset.cw,ch=cw*1.5,fs=cw/.6,dp=Math.min(3,devicePixelRatio||1);
+    c.width=Math.round(s.w*cw*dp);c.height=Math.round(s.h*ch*dp);c.style.width=s.w*cw+'px';c.style.height=s.h*ch+'px';
+    const g=c.getContext('2d');g.scale(dp,dp);g.font=`700 ${fs}px ${F}`;g.textAlign='center';g.textBaseline='middle';
+    const t=ET[k],b=t?t.c:'#ffcc00',css=v=>`rgb(${v.map(x=>Math.min(255,x*170)|0).join(',')})`,eye=t?css(t.eye):'#ffcc00',acc=t?css(t.acc):'#ffcc00';
+    for(let y=0;y<s.h;y++)for(let x=0;x<s.w;x++){const q=s.k[y][x],ch2=s.c[y][x];if(q===' '||q==='.'||ch2===' ')continue;
+      const col=q==='e'?eye:q==='g'?acc:q==='m'?'#a8b0bc':b;g.globalAlpha=q==='d'?.45:q==='l'?.8:1;
+      if(q==='e'||q==='g'){g.shadowColor=col;g.shadowBlur=5*dp}g.fillStyle=col;g.fillText(ch2,(x+.5)*cw,(y+.5)*ch);g.shadowBlur=0}
+  });
+}
+function codex(back){if(back)cxBack=back;cxRender()}
+function cxRender(){
+  const T=[['rounds','ROUNDS'],['fusions','FUSIONS'],['upgrades','UPGRADES'],['bugs','BUGS'],['field','FIELD GUIDE']];
+  let body='';
+  if(cxTab==='rounds'){
+    body=`<p class="cxn">Rounds are your ammo types. You pick them on level-up and hold up to 4. Lv 2: <b>+50% damage</b>. Lv 3: <b>+1 round per volley</b> and a stronger effect, and it can <b style="color:#d000ff">FUSE</b>.</p>`+
+      Object.keys(BT).map(k=>{const b=BT[k];return cxEntry(b.c,b.g,b.n,`FIRES <span style="color:${b.c}">${esc(RTXT[k])}</span>`,`${kw(b.d)}<br><span class="cxd">${RX[k]}</span>`)}).join('');
+  }else if(cxTab==='fusions'){
+    const a=BT[cxPick];
+    body=`<p class="cxn">When two of your rounds both reach <b>Lv 3</b>, a <b style="color:#d000ff">FUSION</b> card can appear. The fused round carries <b>both effects</b>, hits harder than either one and frees a slot. Fused rounds can't fuse again. Pick a round to see its 12 fusions:</p>
+      <div class="chips">${Object.keys(BT).map(k=>`<button data-k="${k}" class="${k===cxPick?'on':''}" style="--a:${BT[k].c}"><b>${BT[k].g}</b> ${BT[k].n}</button>`).join('')}</div>`+
+      Object.keys(BT).filter(k=>k!==cxPick).map(k=>{const b=BT[k];
+        return cxEntry(a.c,`<i style="color:${a.c}">${a.g}</i><i style="color:${b.c}">${b.g}</i>`,fname(cxPick,k),'FUSION',`${kw(a.d)}<br>${kw(b.d)}`)}).join('');
+  }else if(cxTab==='upgrades'){
+    const plain=PAS.filter(p=>!p.mod&&!p.endless),mods=PAS.filter(p=>p.mod),endl=PAS.filter(p=>p.endless);
+    body=cxH('MODULES','Offered on every level-up. Each has a pick limit.')+plain.map(p=>cxEntry(p.a||'#e8e2d4',p.g,p.n,p.max?`UP TO ×${p.max}`:'STACKS',kw(p.dc||pDesc(p)))).join('')+
+      cxH('MODS · TRADE-OFF',`Rare. Offered from level 5, at most one per level-up, and you can hold ${MODMAX} per run. Each one changes how every shot behaves.`)+
+      mods.map(p=>{const ex=p.ex?PAS.filter(q=>q!==p&&q.ex===p.ex).map(q=>q.n).join(', '):'';
+        return cxEntry(p.a,p.g,p.n,p.max>1?`UP TO ×${p.max}`:'MOD',kw(p.dc||(p.id==='scatter'?'[+2 PELLETS] per shot in a wide spread · [-30% DAMAGE] per pellet · extra pellets fade after 3 bounces. A 2nd pick adds 2 more pellets at [-15% DAMAGE].':pDesc(p)))+(ex?`<br><span class="cxd">Can't be combined with ${ex}.</span>`:''))}).join('')+
+      cxH('ENDLESS','Offered from level 14 and never run out, so late level-ups always have something to give.')+endl.map(p=>cxEntry(p.a,p.g,p.n,'NO LIMIT',kw(pDesc(p)))).join('')+
+      cxH('TERMINAL DEALS','A salvage terminal offers two of these. Each deal can be taken at most twice per run.')+PACTS.map(p=>cxEntry('#ffcc00','$',p.n,'DEAL',kw(p.d))).join('');
+  }else if(cxTab==='bugs'){
+    const bugs=Object.keys(ET).filter(k=>!ET[k].prop&&!ET[k].boss);
+    body=cxH('BUGS','They hold their ground while the floor carries them toward you. Kill them before they reach the edge.')+
+      bugs.map(k=>{const t=ET[k],from=UNLOCK[k]?`FROM WAVE ${UNLOCK[k]}`:'HATCHED';
+        return cxEntry(t.c,'',t.n,from,`${esc(t.s)}${t.melee?'<br><span class="cxd">Melee: winds up, then strikes when you get close.</span>':''}`,`<span class="cxl">${cxSpr(k)}</span>`)}).join('')+
+      cxH('ELITE MUTATIONS','Gold-plated bugs with 2.2× health that hit harder and give triple XP. They appear from wave 5 and get more common with depth. From depth 3, some carry two mutations.')+
+      Object.keys(ELITE).map(k=>{const e=ELITE[k];return cxEntry(e.c,`<span class="badge" style="background:${e.c}">${e.t}</span>`,e.n,'ELITE',esc(e.s))}).join('')+
+      cxH('BOSSES','Every 5th wave. The floor stops until the boss is dead. They come in rotation and get tougher each lap.')+
+      Object.keys(ET).filter(k=>ET[k].boss).map(k=>{const t=ET[k];return `<div class="card entry boss" style="--a:${t.c}">${cxSpr(k,Math.min(3.6,(Math.min(340,innerWidth-40)-28)/SPR[k].w))}<span class="cb"><span class="ct"><b>${t.n}</b><em>BOSS</em></span><small>${esc(t.s)}</small></span></div>`}).join('');
+  }else{
+    const F2=CX_FIELD,row=a=>a.map(([g,c,n,d])=>cxEntry(c,esc(g),n,'',d)).join('');
+    body=cxH('ZONES','The planet cycles through four zones, 5 waves each, then repeats.')+
+      BIO.map((b,i)=>cxEntry(css3(b.amb),'·',b.n,`WAVES ${i*5+1}–${i*5+5}`,['Mixed ground: a bit of everything.','Acid pools everywhere. Clutches, spawnheaps and pouncers thrive here.','Magma vents and rock spires. Platebacks, poppers and venomlings.','Cryo vents and spires. Diggers, tenders and platebacks.'][i])).join('')+
+      cxH('HAZARDS')+row(F2.hazards)+
+      cxH('TERRAIN')+F2.terrain.map(([k,c,n,d])=>cxEntry(c,'',n,'',d,`<span class="cxl">${cxSpr(k)}</span>`)).join('')+
+      cxH('PICKUPS')+row(F2.pickups)+cxH('STATUS ON BUGS')+row(F2.onbugs)+cxH('STATUS ON YOU')+row(F2.onyou)+
+      cxH('DEPTH','From wave 20, every 10 waves the swarm goes a tier deeper: denser rows, longer waves, more elites (some with two mutations from depth 3) and a faster advance. Bug health keeps climbing slowly, and endless upgrades keep you in the fight.');
+  }
+  show(`<h2>CODEX</h2><div class="tabs">${T.map(([k,n])=>`<button data-t="${k}" class="${k===cxTab?'on':''}" aria-pressed="${k===cxTab}">${n}</button>`).join('')}</div><div class="cx">${body}</div><button class="btn alt wide" id="cxb">BACK</button>`);
+  ov.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{cxTab=b.dataset.t;cxRender()});
+  ov.querySelectorAll('.chips button').forEach(b=>b.onclick=()=>{cxPick=b.dataset.k;const y=ov.scrollTop;cxRender();ov.scrollTop=y});
+  $('cxb').onclick=()=>{const f=cxBack;cxBack=null;(f||menu)()};
+  drawCxSprites();
+}
+const css3=v=>`rgb(${v.map(x=>Math.min(255,x*255)|0).join(',')})`;
+
 // main-menu art: real game sprites, drawn with the in-game palette
 function drawMenuArt(){
   const c=$('mart');if(!c)return;
@@ -1342,9 +1465,11 @@ function menu(){
     <li>Stack status effects: <b style="color:#ff5a00">burn</b>, <b style="color:#ff2a55">bleed</b>, <b style="color:#00c8ff">chill → freeze</b>, <b style="color:#39ff14">poison</b>, <b style="color:#fff000">shock</b>.</li>
   </ul>
   ${(()=>{const d=savedRun();return d?`<button class="btn wide" id="cont">CONTINUE</button><p class="save">Wave ${d.sum.wave} · Level ${d.sum.lvl} · ${d.sum.zone} · ${d.sum.diff}</p><button class="btn alt" id="go">NEW RUN</button>`:'<button class="btn" id="go">DEPLOY</button>'})()}
+  <button class="btn alt" id="cdx">CODEX</button>
   ${speedRow()}
   <p>Best score: ${best.toLocaleString('en-US')}</p>`);
   $('go').onclick=()=>{if(savedRun())confirmNew();else start()};
+  $('cdx').onclick=()=>codex(menu);
   const c=$('cont');if(c)c.onclick=()=>{if(loadRun())resumeLoaded();else menu()};
 }
 function diffRow(){return `<div class="seg" id="dif"><span>THREAT LEVEL</span>${DIFF.map((d,i)=>`<button data-v="${i}" class="${i===diffIdx?'on':''}" aria-pressed="${i===diffIdx}">${d.n}</button>`).join('')}</div><p id="difd" style="margin-top:-4px">${DIFF[diffIdx].d}</p>`}
@@ -1434,8 +1559,9 @@ function pause(){
   if(st!=='play')return;st='pause';saveRun();showPause();
 }
 function showPause(){
-  show(`<h2>PAUSED</h2><p>Wave ${S.wave} · Level ${S.lvl} · ${BIO[S.biome].n}</p><p class="save">Progress is saved automatically.</p>${speedRow()}${buildList()}<div class="row"><button class="btn" id="res">RESUME</button><button class="btn danger" id="quit">QUIT</button></div>`);
+  show(`<h2>PAUSED</h2><p>Wave ${S.wave} · Level ${S.lvl} · ${BIO[S.biome].n}</p><p class="save">Progress is saved automatically.</p>${speedRow()}${buildList()}<div class="row"><button class="btn" id="res">RESUME</button><button class="btn alt" id="cdx">CODEX</button><button class="btn danger" id="quit">QUIT</button></div>`);
   $('res').onclick=()=>{st='play';hide();last=performance.now()};
+  $('cdx').onclick=()=>codex(showPause);
   $('quit').onclick=confirmQuit;
 }
 function confirmQuit(){
